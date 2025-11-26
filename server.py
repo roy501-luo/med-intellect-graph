@@ -5,8 +5,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import List, Optional
 from knowledge_service import KnowledgeCalculator # 导入你刚才写的类
+import os
+from dotenv import load_dotenv
 from dashscope import Generation
-from config import DASHSCOPE_API_KEY
+
+load_dotenv()
+
+DASHSCOPE_API_KEY = os.getenv("DASHSCOPE_API_KEY")
 from http import HTTPStatus
 import uvicorn
 from fastapi.responses import StreamingResponse

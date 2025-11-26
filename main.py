@@ -5,18 +5,23 @@ import json
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
 # --- 配置区域 ---
 
 # 数据库连接配置 (你的环境)
 DB_CONFIG = {
-    "dbname": "kg_course",
-    "user": "postgres",
-    "password": "Zhihuishu@2025psql",
-    "host": "10.0.7.86",
-    "port": "5432"
+    "dbname": os.getenv("DB_NAME"),
+    "user": os.getenv("DB_USER"),
+    "password": os.getenv("DB_PASSWORD"),
+    "host": os.getenv("DB_HOST"),
+    "port": os.getenv("DB_PORT")
 }
 
-DASHSCOPE_API_KEY = "sk-263e4ae40fde4d2485081f19b764f945"
+DASHSCOPE_API_KEY = os.getenv("DASHSCOPE_API_KEY")
 
 # 模型配置
 LLM_MODEL = "qwen-max" 

@@ -3,7 +3,20 @@ import json
 from dashscope import TextEmbedding, Generation
 from http import HTTPStatus
 
-from config import DB_CONFIG, DASHSCOPE_API_KEY
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+# 配置 (与入库脚本保持一致)
+DB_CONFIG = {
+    "dbname": os.getenv("DB_NAME"),
+    "user": os.getenv("DB_USER"),
+    "password": os.getenv("DB_PASSWORD"),
+    "host": os.getenv("DB_HOST"),
+    "port": os.getenv("DB_PORT")
+}
+DASHSCOPE_API_KEY = os.getenv("DASHSCOPE_API_KEY")
 
 class KnowledgeCalculator:
     def __init__(self):
