@@ -12,14 +12,7 @@ load_dotenv()
 
 # --- 配置区域 ---
 
-# 数据库连接配置 (你的环境)
-DB_CONFIG = {
-    "dbname": os.getenv("DB_NAME"),
-    "user": os.getenv("DB_USER"),
-    "password": os.getenv("DB_PASSWORD"),
-    "host": os.getenv("DB_HOST"),
-    "port": os.getenv("DB_PORT")
-}
+DB_CONNECT_STRING = os.getenv("DB_CONNECT_STRING")
 
 DASHSCOPE_API_KEY = os.getenv("DASHSCOPE_API_KEY")
 
@@ -34,7 +27,7 @@ MAX_WORKERS = 5
 
 def get_db_connection():
     """每个线程独立的数据库连接"""
-    return psycopg2.connect(**DB_CONFIG)
+    return psycopg2.connect(DB_CONNECT_STRING)
 
 def analyze_with_qwen_max(title, abstract):
     """

@@ -8,19 +8,12 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# 配置 (与入库脚本保持一致)
-DB_CONFIG = {
-    "dbname": os.getenv("DB_NAME"),
-    "user": os.getenv("DB_USER"),
-    "password": os.getenv("DB_PASSWORD"),
-    "host": os.getenv("DB_HOST"),
-    "port": os.getenv("DB_PORT")
-}
+DB_CONNECT_STRING = os.getenv("DB_CONNECT_STRING")
 DASHSCOPE_API_KEY = os.getenv("DASHSCOPE_API_KEY")
 
 class KnowledgeCalculator:
     def __init__(self):
-        self.conn = psycopg2.connect(**DB_CONFIG)
+        self.conn = psycopg2.connect(DB_CONNECT_STRING)
         # 权重配置：语义向量占 60%，关键词匹配占 40%
         # 对于医疗场景，需要平衡语义相似性和精确关键词匹配
         # 特别是对于治疗方案等专有名词，关键词匹配更重要
