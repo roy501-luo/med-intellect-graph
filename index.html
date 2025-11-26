@@ -1,0 +1,1081 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>AI 知识计算 - 价值透视版</title>
+    <script src="/static/echarts.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000; color: #fff; font-family: 'Inter', sans-serif; }
+        #chart-container { width: 100vw; height: 100vh; }
+        
+        /* 玻璃面板 */
+        .glass-panel {
+            background: rgba(10, 10, 10, 0.8);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 20px 50px rgba(0,0,0,0.8);
+        }
+
+        /* 列表项 */
+        .cat-item { transition: all 0.3s; border-left: 2px solid transparent; opacity: 0.7; }
+        .cat-item:hover { background: rgba(255,255,255,0.1); opacity: 1; }
+        .cat-item.active { background: rgba(59, 130, 246, 0.2); border-left-color: #60a5fa; opacity: 1; }
+        .cat-item.dimmed { opacity: 0.1; filter: grayscale(100%); }
+
+        /* 底部 AI 终端样式 */
+        .terminal-text { font-family: 'Courier New', monospace; font-size: 12px; color: #4ade80; }
+        .blinking-cursor::after { content: '▋'; animation: blink 1s step-end infinite; }
+        @keyframes blink { 50% { opacity: 0; } }
+
+        /* 拖动时的视觉反馈 */
+        .dragging-hint {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(59, 130, 246, 0.9);
+            color: white;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+            z-index: 1000;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+        }
+
+        .dragging-hint.show {
+            opacity: 1;
+        }
+
+        /* 搜索结果侧边栏样式 */
+        .department-section {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: all 0.3s ease;
+        }
+
+        .department-section:hover {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+
+        .department-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .department-title {
+            font-weight: bold;
+            font-size: 14px;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .department-color-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .department-count {
+            background: rgba(59, 130, 246, 0.3);
+            color: #60a5fa;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .search-result-item {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 6px;
+            padding: 8px 12px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border-left: 3px solid transparent;
+        }
+
+        .search-result-item:hover {
+            background: rgba(59, 130, 246, 0.1);
+            border-left-color: #60a5fa;
+            transform: translateX(4px);
+        }
+
+        .result-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: #fff;
+            margin-bottom: 4px;
+            line-height: 1.3;
+        }
+
+        .result-score {
+            display: inline-block;
+            background: rgba(34, 197, 94, 0.2);
+            color: #22c55e;
+            padding: 1px 6px;
+            border-radius: 8px;
+            font-size: 11px;
+            font-weight: bold;
+            margin-bottom: 4px;
+        }
+
+        .result-snippet {
+            font-size: 11px;
+            color: #94a3b8;
+            line-height: 1.4;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        /* 性能优化：减少重绘 */
+        .glass-panel {
+            will-change: transform;
+        }
+
+        /* 滚动条优化 */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 3px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 3px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="fixed top-6 left-6 z-20 w-64 glass-panel rounded-lg p-5 flex flex-col h-auto max-h-[80vh]">
+        <div class="flex justify-between items-center mb-4">
+            <h2 class="text-[10px] font-bold text-slate-400 tracking-[0.2em] uppercase">DATA ASSETS</h2>
+            <button onclick="resetView()" class="text-xs text-blue-400 hover:text-white transition-colors">↺ RESET</button>
+        </div>
+        <div id="category-list" class="flex-1 overflow-y-auto space-y-1 pr-1 custom-scrollbar"></div>
+    </div>
+
+    <div class="absolute top-8 left-1/2 transform -translate-x-1/2 z-50 w-full max-w-lg">
+        <div class="glass-panel rounded-full flex p-1.5 ring-1 ring-white/20 shadow-[0_0_50px_rgba(37,99,235,0.3)] bg-black/60">
+            <input type="text" id="search-input"
+                   placeholder="输入线索 (如: 眼睛看不清 / 股骨)"
+                   class="flex-1 bg-transparent px-6 py-2.5 text-white focus:outline-none placeholder-slate-500 text-sm font-medium"
+                   onkeydown="if(event.keyCode===13) performSearch()">
+            <button onclick="performSearch()"
+                    class="bg-blue-600 hover:bg-blue-500 text-white px-6 rounded-full text-xs font-bold tracking-wider transition-all shadow-lg flex items-center gap-2">
+                <span>COMPUTE</span>
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+            </button>
+            <button onclick="toggleSearchResultsSidebar()"
+                    class="bg-slate-700 hover:bg-slate-600 text-white px-4 rounded-full text-xs font-bold transition-all ml-2 flex items-center gap-1"
+                    title="查看搜索结果详情">
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path></svg>
+            </button>
+        </div>
+    </div>
+
+    <div id="chart-container"></div>
+
+    <!-- 拖动提示 -->
+    <div id="dragging-hint" class="dragging-hint">
+        🎯 正在拖动节点...
+    </div>
+
+    <!-- 搜索结果侧边栏 - 按科室分组 -->
+    <div id="search-results-sidebar" class="fixed left-0 top-0 h-full w-80 glass-panel border-r border-white/10 transform -translate-x-full transition-transform duration-500 z-50 p-6 shadow-2xl overflow-y-auto">
+        <div class="flex justify-between items-center mb-6">
+            <h2 class="text-lg font-bold text-white">搜索结果</h2>
+            <button onclick="closeSearchResultsSidebar()" class="text-slate-500 hover:text-white transition-transform hover:rotate-90">✕</button>
+        </div>
+        <div id="search-results-content" class="space-y-4">
+            <!-- 搜索结果将按科室分组显示在这里 -->
+        </div>
+    </div>
+
+    <div id="ai-terminal" class="fixed bottom-6 left-1/2 transform -translate-x-1/2 z-40 w-[600px] glass-panel rounded-lg p-4 hidden border-t-2 border-green-500/50">
+        <div class="flex items-center gap-2 mb-2 border-b border-white/10 pb-2">
+            <span class="w-2 h-2 rounded-full bg-red-500"></span>
+            <span class="w-2 h-2 rounded-full bg-yellow-500"></span>
+            <span class="w-2 h-2 rounded-full bg-green-500"></span>
+            <span class="text-[10px] text-slate-500 ml-2 font-mono">AI KNOWLEDGE REASONING ENGINE v2.0</span>
+        </div>
+        <div id="terminal-content" class="terminal-text max-h-64 overflow-y-auto custom-scrollbar leading-relaxed">
+            </div>
+    </div>
+
+    <div id="sidebar" class="fixed right-0 top-0 h-full w-[400px] glass-panel border-l border-white/10 transform translate-x-full transition-transform duration-500 z-50 p-8 shadow-2xl overflow-y-auto">
+        <button onclick="closeSidebar()" class="absolute top-6 right-6 text-slate-500 hover:text-white transition-transform hover:rotate-90">✕</button>
+        
+        <div class="mt-10 space-y-6">
+            <div class="flex items-center gap-3">
+                <span id="node-cat" class="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-600 text-white tracking-wider">CATEGORY</span>
+                <span id="node-score" class="text-[10px] font-bold px-2 py-0.5 rounded border border-blue-500 text-blue-400 hidden">关联强度: 高</span>
+            </div>
+            
+            <h2 id="node-title" class="text-3xl font-black text-white leading-tight">Title</h2>
+            
+            <div id="reason-box" class="hidden bg-gradient-to-r from-blue-900/30 to-purple-900/30 p-4 rounded-lg border border-blue-500/30 relative overflow-hidden">
+                <div class="absolute top-0 right-0 p-1 opacity-20"><svg class="w-12 h-12 text-white" fill="currentColor" viewBox="0 0 20 20"><path d="M11 3a1 1 0 10-2 0v1a1 1 0 102 0V3zM15.657 5.757a1 1 0 00-1.414-1.414l-.707.707a1 1 0 001.414 1.414l.707-.707zM18 10a1 1 0 01-1 1h-1a1 1 0 110-2h1a1 1 0 011 1zM5.05 6.464A1 1 0 106.464 5.05l-.707-.707a1 1 0 00-1.414 1.414l.707.707zM5 10a1 1 0 01-1 1H3a1 1 0 110-2h1a1 1 0 011 1zM8 16v-1h4v1a2 2 0 11-4 0zM12 14c.015-.34.208-.646.477-.859a4 4 0 10-4.954 0c.27.213.462.519.476.859h4.002z"></path></svg></div>
+                <h3 class="text-[10px] font-bold text-blue-300 uppercase mb-1">AI 推理依据 (Reasoning)</h3>
+                <p id="node-reason" class="text-xs text-blue-100 italic">检测到显著的语义关联...</p>
+            </div>
+
+            <div class="border-t border-white/10 pt-4">
+                <h3 class="text-[10px] font-bold text-slate-500 uppercase mb-3 tracking-widest">KNOWLEDGE GRAPH ABSTRACT</h3>
+                <p id="node-desc" class="text-sm text-slate-300 leading-7 text-justify font-light">Loading...</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = ''; // Use relative path
+        let myChart = echarts.init(document.getElementById('chart-container'));
+        
+        const COLORS = [
+            '#3b82f6', // Blue
+            '#ef4444', // Red
+            '#10b981', // Green
+            '#f59e0b', // Amber
+            '#8b5cf6', // Violet
+            '#06b6d4', // Cyan
+            '#ec4899', // Pink
+            '#84cc16', // Lime
+            '#d946ef', // Fuchsia
+            '#f97316', // Orange
+            '#a855f7', // Purple
+            '#64748b', // Slate
+            '#eab308', // Yellow
+            '#22c55e', // Emerald
+            '#0ea5e9',  // Sky
+            '#ffffff' // white
+        ];
+        let globalNodes = [], globalCats = [];
+        let currentQuery = '';
+        let isFocusMode = false;
+        let isDragging = false;
+        let draggedNode = null;
+
+        // 根据背景色获取反差色 (黑/白)
+        function getContrastingTextColor(hexcolor) {
+            if (hexcolor.startsWith('#')) {
+                hexcolor = hexcolor.slice(1);
+            }
+            const r = parseInt(hexcolor.substr(0, 2), 16);
+            const g = parseInt(hexcolor.substr(2, 2), 16);
+            const b = parseInt(hexcolor.substr(4, 2), 16);
+            const yiq = ((r * 299) + (g * 587) + (b * 114)) / 1000;
+            return (yiq >= 128) ? '#000000' : '#ffffff';
+        }
+
+        function getStrengthIndicator(score) {
+            const percentage = score * 100;
+            if (percentage >= 50) {
+                return '<span style="color: #ef4444;">🔥 极强关联</span>';
+            } else if (percentage >= 40) {
+                return '<span style="color: #f97316;">⭐ 强关联</span>';
+            } else if (percentage >= 30) {
+                return '<span style="color: #eab308;">✨ 中等关联</span>';
+            } else {
+                return '<span style="color: #3b82f6;">📝 一般关联</span>';
+            }
+        }
+
+        // 碰撞检测函数 - 检查两个节点是否重叠
+        function checkNodeOverlap(node1, node2, minDistance = 50) {
+            if (!node1.x || !node1.y || !node2.x || !node2.y) return false;
+
+            const dx = node1.x - node2.x;
+            const dy = node1.y - node2.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+
+            const node1Size = node1.symbolSize || 20;
+            const node2Size = node2.symbolSize || 20;
+            const requiredDistance = node1Size + node2Size + minDistance;
+
+            return distance < requiredDistance;
+        }
+
+        // 为节点找到不重叠的位置
+        function findNonOverlappingPosition(newNode, existingNodes, centerX, centerY, maxAttempts = 50) {
+            let attempts = 0;
+            let angle = Math.random() * Math.PI * 2;
+            let radius = 50;
+
+            while (attempts < maxAttempts) {
+                const x = centerX + Math.cos(angle) * radius;
+                const y = centerY + Math.sin(angle) * radius;
+
+                const testNode = { ...newNode, x, y };
+
+                let hasOverlap = false;
+                for (const existingNode of existingNodes) {
+                    if (existingNode.id !== newNode.id && checkNodeOverlap(testNode, existingNode)) {
+                        hasOverlap = true;
+                        break;
+                    }
+                }
+
+                if (!hasOverlap) {
+                    return { x, y };
+                }
+
+                angle += (Math.PI * 2) / 12; // 每次增加30度
+                radius += 15;
+                attempts++;
+            }
+
+            // 如果找不到合适位置，返回随机位置
+            return {
+                x: centerX + (Math.random() - 0.5) * 200,
+                y: centerY + (Math.random() - 0.5) * 200
+            };
+        }
+
+        // 防止节点重叠的布局调整
+        function preventNodeOverlaps(nodes) {
+            const adjustedNodes = [...nodes];
+            const maxIterations = 3;
+
+            for (let iteration = 0; iteration < maxIterations; iteration++) {
+                for (let i = 0; i < adjustedNodes.length; i++) {
+                    for (let j = i + 1; j < adjustedNodes.length; j++) {
+                        const node1 = adjustedNodes[i];
+                        const node2 = adjustedNodes[j];
+
+                        if (checkNodeOverlap(node1, node2)) {
+                            const dx = node2.x - node1.x;
+                            const dy = node2.y - node1.y;
+                            const distance = Math.sqrt(dx * dx + dy * dy);
+
+                            if (distance > 0) {
+                                const node1Size = node1.symbolSize || 20;
+                                const node2Size = node2.symbolSize || 20;
+                                const requiredDistance = node1Size + node2Size + 50;
+                                const separation = (requiredDistance - distance) / 2;
+
+                                const separationX = (dx / distance) * separation;
+                                const separationY = (dy / distance) * separation;
+
+                                node1.x -= separationX;
+                                node1.y -= separationY;
+                                node2.x += separationX;
+                                node2.y += separationY;
+                            }
+                        }
+                    }
+                }
+            }
+
+            return adjustedNodes;
+        }
+
+        async function initGraph() {
+            myChart.showLoading({ color: '#fff', maskColor: '#000', text: 'BUILDING GALAXY...' });
+            try {
+                const res = await fetch(`${API_BASE}/graph/init`);
+                const data = await res.json();
+                
+                const catMap = {};
+                data.nodes.forEach(n => { const c = n.category || '其他'; catMap[c] = (catMap[c] || 0) + 1; });
+                globalCats = Object.keys(catMap).map((name, i) => ({ name, count: catMap[name], color: COLORS[i % COLORS.length] })).sort((a,b)=>b.count-a.count);
+                renderCategoryList();
+
+                const cx = myChart.getWidth() / 2, cy = myChart.getHeight() / 2, r = Math.min(cx, cy) * 0.75;
+                let tempNodes = [];
+
+                // 先创建节点，但不设置位置
+                data.nodes.forEach((n, index) => {
+                    // 处理category名称，移除可能的方括号和多余字符
+                    let cleanCategory = n.category || '其他';
+                    cleanCategory = cleanCategory.replace(/^\[+|\]+$/g, '').trim();
+
+                    const catIdx = Math.max(0, globalCats.findIndex(c => c.name === cleanCategory));
+                    const angle = (catIdx / globalCats.length) * Math.PI * 2;
+
+                    const node = {
+                        id: String(n.id),
+                        name: n.name,
+                        category: catIdx,
+                        categoryName: cleanCategory,
+                        value: n.abstract,
+                        symbolSize: 4 + Math.random()*6,
+                        itemStyle: { color: globalCats[catIdx].color, opacity: 0.6 },
+                        label: { show: false },
+                        z: 2,
+                        fixed: false
+                    };
+
+                    // 为每个节点找到不重叠的位置
+                    const baseX = Math.cos(angle) * r;
+                    const baseY = Math.sin(angle) * r;
+                    const position = findNonOverlappingPosition(node, tempNodes, baseX, baseY);
+
+                    node.x = position.x;
+                    node.y = position.y;
+
+                    tempNodes.push(node);
+                });
+
+                // 对所有节点进行最终的防重叠调整
+                globalNodes = preventNodeOverlaps(tempNodes);
+                renderChart(globalNodes, []);
+            } catch (e) { console.error(e); } finally { myChart.hideLoading(); }
+        }
+
+        function renderChart(nodes, links) {
+            myChart.setOption({
+                backgroundColor: '#000',
+                tooltip: {
+                    formatter: params => {
+                        if (params.dataType === 'edge') {
+                            return `关联度: ${params.data.value}`;
+                        } else {
+                            const node = params.data;
+                            return `<div style="font-weight: bold;">${node.name}</div>
+                                    <div style="font-size: 11px; color: #ccc;">类别: ${node.categoryName || '未知'}</div>
+                                    <div style="font-size: 10px; color: #888;">点击查看详情，拖动调整位置</div>`;
+                        }
+                    },
+                    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                    textStyle:{color:'#fff'},
+                    borderColor: '#333',
+                    borderWidth: 1
+                },
+                series: [{
+                    type: 'graph',
+                    layout: 'none',
+                    data: nodes,
+                    links: links,
+                    categories: globalCats.map(c => ({ name: c.name })),
+                    roam: true,
+                    draggable: true, // 启用节点拖动
+                    focusNodeAdjacency: true, // 悬停时高亮相关节点和连线
+                    label: {
+                        show: false, // 默认不显示标签
+                        position: 'right',
+                        formatter: '{b}',
+                        color: '#ccc',
+                        fontSize: 10,
+                        backgroundColor: 'rgba(0, 0, 0, 0.7)',
+                        padding: [2, 4],
+                        borderRadius: 2
+                    },
+                    labelLayout: {
+                        hideOverlap: true,
+                        dx: 10 // 标签偏移，避免与节点重叠
+                    },
+                    lineStyle: {
+                        curveness: 0.1,
+                        opacity: 0.4,
+                        width: 1,
+                        color: '#666'
+                    },
+                    edgeLabel: {
+                        show: true,
+                        formatter: '{c}', // 显示连线上的 Value (关联度/理由)
+                        fontSize: 9,
+                        color: '#fff',
+                        backgroundColor: 'rgba(0,0,0,0.6)',
+                        borderRadius: 3,
+                        padding: [2, 3],
+                        distance: 10
+                    },
+                    emphasis: {
+                        focus: 'adjacency', // 鼠标悬停时高亮相关节点
+                        label: {
+                            show: true,
+                            fontSize: 12,
+                            fontWeight: 'bold'
+                        },
+                        lineStyle: {
+                            width: 2,
+                            opacity: 0.8
+                        },
+                        itemStyle: {
+                            shadowBlur: 20,
+                            shadowColor: 'rgba(255, 255, 255, 0.5)'
+                        }
+                    }
+                }]
+            });
+        }
+
+        async function performSearch() {
+            const query = document.getElementById('search-input').value;
+            if (!query) return;
+            currentQuery = query; // 保存当前查询
+
+            resetView(false); isFocusMode = true;
+            
+            // 启动终端日志动画
+            const terminal = document.getElementById('ai-terminal');
+            const termContent = document.getElementById('terminal-content');
+            terminal.classList.remove('hidden');
+            termContent.innerHTML = `<div class="blinking-cursor">> 接收到查询指令: "${query}"</div>`;
+            await new Promise(r => setTimeout(r, 400));
+            termContent.innerHTML += `<div>> 正在向量化语义空间... [OK]</div>`;
+
+            // 构造中心点
+            const centerId = 'QUERY_' + Date.now();
+            const centerNode = {
+                id: centerId, name: query, x: 0, y: 0, fixed: true, symbolSize: 60,
+                itemStyle: { color: '#fff', shadowBlur: 50, shadowColor: '#fff', borderColor: '#000', borderWidth: 3 },
+                label: { show: true, position: 'bottom', fontSize: 16, fontWeight: 'bold', color: '#fff', formatter: '🔍 {b}' },
+                categoryName: '查询', z: 100
+            };
+
+            myChart.showLoading({ text: 'AI COMPUTING...', maskColor: 'rgba(0,0,0,0.8)' });
+
+            try {
+                const res = await fetch(`${API_BASE}/search?q=${encodeURIComponent(query)}&top_k=5`);
+                const results = await res.json();
+
+                termContent.innerHTML += `<div>> 计算完成: 发现 ${results.length} 个强关联实体</div>`;
+                termContent.innerHTML += `<div class="text-yellow-400">> 正在构建知识推理路径...</div>`;
+                termContent.scrollTop = termContent.scrollHeight;
+
+                // 显示相关结果
+                termContent.innerHTML += `<div class="mt-2 border-t border-white/20 pt-2">
+                    <div class="text-green-400 font-bold mb-1">🎯 知识计算结果:</div>`;
+
+                results.forEach((result, index) => {
+                    let cleanName = result.target;
+                    if (result.target.includes(':')) {
+                        const parts = result.target.split(':');
+                        cleanName = parts.slice(1).join(':').replace(/^\[+|\]+$/g, '').trim();
+                    }
+
+                    const score = (result.score * 100).toFixed(1);
+                    const relevanceEmoji = score >= 50 ? '🔥' : score >= 40 ? '⭐' : score >= 30 ? '✨' : '📝';
+
+                    termContent.innerHTML += `<div class="ml-2 mb-1 text-xs">
+                        <span class="text-white">${relevanceEmoji} ${index + 1}. ${cleanName}</span>
+
+                    </div>`;
+                });
+
+                termContent.innerHTML += `</div>`;
+                termContent.scrollTop = termContent.scrollHeight;
+
+                const relatedIds = new Set(results.map(r => String(r.id)));
+                
+                let displayNodes = globalNodes.map(n => {
+                    if (relatedIds.has(String(n.id))) {
+                        const r = results.find(x => String(x.id) === String(n.id));
+                        return {
+                            ...n, symbolSize: 35, value: r.snippet, score: (r.score*100).toFixed(1)+'%',
+                            itemStyle: { ...n.itemStyle, opacity: 1, shadowBlur: 30, shadowColor: n.itemStyle.color, borderColor: '#fff', borderWidth: 2 },
+                            label: { show: true, fontSize: 13, fontWeight: 'bold', color: '#fff' }, z: 50
+                        };
+                    } else {
+                        return { ...n, symbolSize: 2, itemStyle: { ...n.itemStyle, opacity: 0.02 }, label: { show: false }, z: 0 };
+                    }
+                });
+
+                // 处理新节点
+                results.forEach(r => {
+                    if (!displayNodes.find(n => n.id === String(r.id))) {
+                        let cleanName = r.target;
+                        let cleanCat = r.category || '其他';
+
+                        // 如果target包含冒号，尝试分割
+                        if (r.target.includes(':')) {
+                            const parts = r.target.split(':');
+                            if (parts.length >= 2) {
+                                cleanCat = parts[0].replace(/^\[+|\]+$/g, '').trim(); // 移除方括号和空格
+                                cleanName = parts.slice(1).join(':').replace(/^\[+|\]+$/g, '').trim(); // 处理可能包含多个冒号的情况
+                            }
+                        }
+
+                        let catObj = globalCats.find(c => c.name === cleanCat);
+                        // 如果是新科室，分配颜色并更新列表
+                        if (!catObj) {
+                            const newColor = COLORS[globalCats.length % COLORS.length];
+                            catObj = { name: cleanCat, count: 0, color: newColor };
+                            globalCats.push(catObj);
+                            renderCategoryList(); // 重新渲染科室列表
+                        }
+
+                        const newNode = {
+                            id: String(r.id),
+                            name: cleanName,
+                            categoryName: cleanCat,
+                            value: r.snippet,
+                            score: (r.score*100).toFixed(1)+'%',
+                            symbolSize: 35,
+                            itemStyle: { color: catObj.color, opacity: 1, shadowBlur: 30, borderColor: '#fff', borderWidth: 2 },
+                            label: { show: true, fontSize: 13, fontWeight: 'bold' },
+                            z: 50,
+                            fixed: false
+                        };
+
+                        // 为新节点找到不重叠的位置
+                        const radius = Math.min(myChart.getWidth(), myChart.getHeight()) * 0.25;
+                        const position = findNonOverlappingPosition(newNode, displayNodes, 0, 0);
+
+                        newNode.x = position.x;
+                        newNode.y = position.y;
+
+                        displayNodes.push(newNode);
+                    }
+                });
+                displayNodes.push(centerNode);
+
+                // === 价值核心：生成带有“理由”的连线 ===
+                const newLinks = results.map(r => {
+                    const targetNode = displayNodes.find(n => n.id === String(r.id));
+                    
+                    // 1. 计算关联理由 (简单规则引擎演示)
+                    let relationLabel = "相关";
+                    if (targetNode.categoryName.includes('手术') || targetNode.categoryName.includes('治疗')) relationLabel = "治疗方案";
+                    else if (targetNode.categoryName.includes('解剖')) relationLabel = "解剖定位";
+                    else if (targetNode.categoryName !== '其他' && !targetNode.categoryName.includes(query)) relationLabel = "跨学科关联"; // 跨域
+
+                    // 2. 构造连线
+                    // Determine strength level based on score
+                    const scorePercentage = (r.score * 100).toFixed(0);
+                    let strengthText;
+                    if (scorePercentage >= 50) {
+                        strengthText = `${relationLabel} (极强)`;
+                    } else if (scorePercentage >= 40) {
+                        strengthText = `${relationLabel} (强)`;
+                    } else if (scorePercentage >= 30) {
+                        strengthText = `${relationLabel} (中)`;
+                    } else {
+                        strengthText = `${relationLabel} (一般)`;
+                    }
+
+                    return {
+                        source: centerId, target: String(r.id),
+                        value: strengthText, // 线上的文字
+                        label: { // 强制显示连线标签
+                            show: true
+                        },
+                        lineStyle: {
+                            width: 3, curveness: 0.1,
+                            color: { type: 'linear', x: 0, y: 0, x2: 1, y2: 0, colorStops: [{ offset: 0, color: '#fff' }, { offset: 1, color: targetNode.itemStyle.color }] },
+                            shadowBlur: 10, shadowColor: '#fff'
+                        }
+                    };
+                });
+
+                renderChart(displayNodes, newLinks);
+                document.querySelectorAll('.cat-item').forEach(el => el.classList.add('dimmed'));
+
+                // 显示按科室分组的搜索结果
+                showSearchResultsByDepartment(results);
+
+            } catch(e) { console.error(e); } finally { myChart.hideLoading(); }
+        }
+
+        // 交互逻辑
+        function resetView(refresh=true) {
+            isFocusMode = false;
+            document.getElementById('search-input').value = '';
+            document.getElementById('ai-terminal').classList.add('hidden');
+            document.querySelectorAll('.cat-item').forEach(el => el.classList.remove('active', 'dimmed'));
+            closeSidebar();
+            closeSearchResultsSidebar(); // 关闭搜索结果侧边栏
+            if(refresh) {
+                currentQuery = ''; // 清除查询状态
+                renderChart(globalNodes.map(n=>({...n, itemStyle:{...n.itemStyle, opacity:0.6}, label:{show:false}, z:2})), []);
+            }
+        }
+
+        function renderCategoryList() {
+            const totalNodes = globalCats.reduce((sum, c) => sum + c.count, 0);
+            const categoryHtml = globalCats.map(c => `
+                <div class="cat-item flex justify-between p-2 rounded cursor-pointer mb-1 text-xs" onclick="toggleCat('${c.name}',this)">
+                    <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full" style="background:${c.color}"></span><span class="text-slate-300 font-bold">${c.name}</span></div>
+                    <span class="text-slate-600">${c.count}</span>
+                </div>`).join('');
+
+            // 添加总计行
+            const totalHtml = `
+                <div class="border-t border-white/10 pt-2 mt-2">
+                    <div class="cat-item flex justify-between p-2 rounded cursor-pointer mb-1 text-xs bg-blue-900/20" onclick="resetView(true)">
+                        <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-blue-500"></span><span class="text-blue-300 font-bold">全部科室</span></div>
+                        <span class="text-blue-400 font-bold">${totalNodes}</span>
+                    </div>
+                </div>`;
+
+            document.getElementById('category-list').innerHTML = categoryHtml + totalHtml;
+        }
+
+        function toggleCat(name, el) {
+            if(isFocusMode) resetView(false);
+            document.querySelectorAll('.cat-item').forEach(e=>e.classList.remove('active')); el.classList.add('active');
+            renderChart(globalNodes.map(n => ({
+                ...n, itemStyle: {...n.itemStyle, opacity: n.categoryName===name?1:0.02, shadowBlur: n.categoryName===name?10:0},
+                symbolSize: n.categoryName===name? (n.symbolSize||6) : 2,
+                label: { show: n.categoryName===name }, z: n.categoryName===name?10:0
+            })), []);
+        }
+
+        // 点击详情
+        myChart.on('click', async p => {
+            if(p.dataType==='node' && !p.data.id.startsWith('QUERY')) {
+                const n = p.data;
+                // 关键优化：从全局数据中找到原始节点，以获取最完整的信息
+                const originalNode = globalNodes.find(gn => gn.id === n.id);
+
+                // 确保类别名称格式正确
+                let cleanCategoryName = n.categoryName || '其他';
+                if (cleanCategoryName.includes(':')) {
+                    const parts = cleanCategoryName.split(':');
+                    cleanCategoryName = parts[0].replace(/^\[+|\]+$/g, '').trim(); // 只取冒号前的部分作为类别
+                }
+
+                // 第一步：立即显示页面（侧边栏）
+                document.getElementById('node-title').innerText = n.name;
+                const nodeCatEl = document.getElementById('node-cat');
+                nodeCatEl.innerText = `${cleanCategoryName.toUpperCase()} (ID: ${n.id})`;
+                nodeCatEl.style.backgroundColor = n.itemStyle.color;
+                nodeCatEl.style.color = getContrastingTextColor(n.itemStyle.color);
+
+                // 使用原始节点的 value (即完整摘要)，而不是可能被搜索结果覆盖的 snippet
+                const abstractContent = originalNode ? originalNode.value : (n.value || '暂无内容');
+                document.getElementById('node-desc').innerText = abstractContent;
+
+                // 显示推理理由
+                const reasonBox = document.getElementById('reason-box');
+                const scoreBadge = document.getElementById('node-score');
+                const reasonP = document.getElementById('node-reason');
+
+                if(n.score) {
+                    reasonBox.classList.remove('hidden');
+                    scoreBadge.classList.remove('hidden');
+
+                    // Convert percentage to sales-friendly indicator
+                    const numericScore = parseFloat(n.score);
+                    let strengthLevel, strengthColor, strengthText;
+
+                    if (numericScore >= 50) {
+                        strengthLevel = '极高';
+                        strengthColor = 'border-red-500 text-red-400';
+                        strengthText = '🔥 关联强度: 极高';
+                    } else if (numericScore >= 40) {
+                        strengthLevel = '高';
+                        strengthColor = 'border-orange-500 text-orange-400';
+                        strengthText = '⭐ 关联强度: 高';
+                    } else if (numericScore >= 30) {
+                        strengthLevel = '中等';
+                        strengthColor = 'border-yellow-500 text-yellow-400';
+                        strengthText = '✨ 关联强度: 中等';
+                    } else {
+                        strengthLevel = '一般';
+                        strengthColor = 'border-blue-500 text-blue-400';
+                        strengthText = '📝 关联强度: 一般';
+                    }
+
+                    scoreBadge.innerText = strengthText;
+                    scoreBadge.className = `text-[10px] font-bold px-2 py-0.5 rounded border ${strengthColor} hidden`;
+
+                    // 立即显示侧边栏，让用户先看到页面内容
+                    document.getElementById('sidebar').classList.remove('translate-x-full');
+
+                    // 第二步：然后调用API接口
+                    reasonP.innerHTML = '<span class="opacity-50">🧠 正在生成AI推理...</span>';
+
+                    // 使用 setTimeout 确保页面先渲染完成再调用API
+                    setTimeout(async () => {
+                        try {
+                            const response = await fetch(`${API_BASE}/explain`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    source_entity: currentQuery,
+                                    target_entity: n.name,
+                                    target_abstract: abstractContent
+                                })
+                            });
+
+                            if (!response.ok) {
+                                throw new Error(`HTTP error! status: ${response.status}`);
+                            }
+
+                            // Prepare to read the stream
+                            const reader = response.body.getReader();
+                            const decoder = new TextDecoder();
+                            reasonP.innerText = ''; // Clear previous content
+                            let final_text = '';
+
+                            // Each chunk from the qwen-max stream contains the full text, so we replace the content.
+                            while (true) {
+                                const { done, value } = await reader.read();
+                                if (done) break;
+                                const chunk = decoder.decode(value, { stream: true });
+                                final_text = chunk;
+                                reasonP.innerText = final_text + '▋'; // Show blinking cursor
+                            }
+                            reasonP.innerText = final_text; // Remove cursor when done
+                        } catch (e) {
+                            console.error("Explain API error:", e);
+                            reasonP.innerText = "调用AI推理服务失败。";
+                        }
+                    }, 100); // 延迟100ms确保页面渲染完成
+
+                } else {
+                    // 如果没有分数，直接显示侧边栏
+                    reasonBox.classList.add('hidden');
+                    scoreBadge.classList.add('hidden');
+                    document.getElementById('sidebar').classList.remove('translate-x-full');
+                }
+            }
+        });
+
+        // 改进的拖拽事件处理
+        myChart.on('mousedown', function (params) {
+            if (params.dataType === 'node') {
+                isDragging = true;
+                draggedNode = params.data;
+
+                // 显示拖动提示
+                const hint = document.getElementById('dragging-hint');
+                hint.classList.add('show');
+
+                // 将被拖动的节点置于最上层
+                const option = myChart.getOption();
+                if (option && option.series && option.series[0]) {
+                    const seriesData = option.series[0].data;
+                    seriesData.forEach(node => {
+                        if (node.id === draggedNode.id) {
+                            node.z = 1000; // 拖动时置于最高层
+                        } else if (node.z > 100) {
+                            node.z = 50; // 其他节点降低层级
+                        }
+                    });
+                    myChart.setOption(option);
+                }
+            }
+        });
+
+        myChart.on('mousemove', function (params) {
+            if (isDragging && draggedNode && params.dataType === 'node') {
+                // 实时更新被拖动节点的位置
+                const gn = globalNodes.find(g => g.id === draggedNode.id);
+                if (gn) {
+                    gn.x = params.data.x;
+                    gn.y = params.data.y;
+                }
+
+                // 可选：拖动时进行实时碰撞检测和调整
+                // 这里可以添加实时防重叠逻辑，但可能会影响性能
+            }
+        });
+
+        myChart.on('mouseup', function (params) {
+            if (params.dataType === 'node' && isDragging) {
+                const node = params.data;
+                const gn = globalNodes.find(g => g.id === node.id);
+                if (gn) {
+                    // 更新节点位置
+                    gn.x = node.x;
+                    gn.y = node.y;
+
+                    // 拖动结束后，恢复节点层级
+                    gn.z = node.fixed ? 100 : (gn.z || 50);
+                }
+
+                // 重新渲染以应用防重叠调整（可选）
+                // const option = myChart.getOption();
+                // if (option && option.series && option.series[0]) {
+                //     const nodes = option.series[0].data;
+                //     const adjustedNodes = preventNodeOverlaps(nodes);
+                //     option.series[0].data = adjustedNodes;
+                //     myChart.setOption(option);
+                // }
+            }
+
+            // 重置拖动状态
+            isDragging = false;
+            draggedNode = null;
+
+            // 隐藏拖动提示
+            const hint = document.getElementById('dragging-hint');
+            hint.classList.remove('show');
+        });
+
+        // 处理拖拽被取消的情况
+        myChart.on('globalout', function () {
+            isDragging = false;
+            draggedNode = null;
+
+            // 隐藏拖动提示
+            const hint = document.getElementById('dragging-hint');
+            hint.classList.remove('show');
+        });
+
+        function closeSidebar() { document.getElementById('sidebar').classList.add('translate-x-full'); }
+
+        function closeSearchResultsSidebar() {
+            document.getElementById('search-results-sidebar').classList.add('translate-x-full');
+        }
+
+        function toggleSearchResultsSidebar() {
+            const sidebar = document.getElementById('search-results-sidebar');
+            sidebar.classList.toggle('translate-x-full');
+        }
+
+        function showSearchResultsByDepartment(results) {
+            // 按科室分组结果
+            const departmentGroups = {};
+            results.forEach(result => {
+                let department = '其他';
+                let cleanName = result.target;
+
+                // 解析科室和名称
+                if (result.target.includes(':')) {
+                    const parts = result.target.split(':');
+                    if (parts.length >= 2) {
+                        department = parts[0].replace(/^\[+|\]+$/g, '').trim();
+                        cleanName = parts.slice(1).join(':').replace(/^\[+|\]+$/g, '').trim();
+                    }
+                }
+
+                if (!departmentGroups[department]) {
+                    departmentGroups[department] = {
+                        name: department,
+                        items: [],
+                        color: null
+                    };
+                }
+
+                departmentGroups[department].items.push({
+                    id: result.id,
+                    name: cleanName,
+                    score: result.score,
+                    snippet: result.snippet,
+                    target: result.target
+                });
+            });
+
+            // 为每个科室分配颜色
+            Object.keys(departmentGroups).forEach((dept, index) => {
+                let catObj = globalCats.find(c => c.name === dept);
+                departmentGroups[dept].color = catObj ? catObj.color : COLORS[index % COLORS.length];
+            });
+
+            // 按结果数量排序科室
+            const sortedDepartments = Object.values(departmentGroups)
+                .sort((a, b) => b.items.length - a.items.length);
+
+            // 生成HTML
+            const contentHtml = sortedDepartments.map(dept => {
+                const itemsHtml = dept.items.map(item => `
+                    <div class="search-result-item" onclick="focusNode('${item.id}')">
+                        <div class="result-title">${item.name}</div>
+                        <div class="result-score">${getStrengthIndicator(item.score)}</div>
+                        <div class="result-snippet">${item.snippet || '暂无简介'}</div>
+                    </div>
+                `).join('');
+
+                return `
+                    <div class="department-section">
+                        <div class="department-header">
+                            <div class="department-title">
+                                <span class="department-color-indicator" style="background-color: ${dept.color}"></span>
+                                ${dept.name}
+                            </div>
+                            <span class="department-count">${dept.items.length}</span>
+                        </div>
+                        <div class="department-items">
+                            ${itemsHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            document.getElementById('search-results-content').innerHTML = contentHtml;
+
+            // 显示搜索结果侧边栏
+            document.getElementById('search-results-sidebar').classList.remove('translate-x-full');
+        }
+
+        function focusNode(nodeId) {
+            // 关闭搜索结果侧边栏
+            closeSearchResultsSidebar();
+
+            // 获取节点数据并高亮显示
+            const node = globalNodes.find(n => n.id === nodeId);
+            if (node) {
+                // 临时高亮该节点
+                const displayNodes = globalNodes.map(n => {
+                    if (n.id === nodeId) {
+                        return {
+                            ...n,
+                            symbolSize: 40,
+                            itemStyle: {
+                                ...n.itemStyle,
+                                opacity: 1,
+                                shadowBlur: 40,
+                                shadowColor: n.itemStyle.color,
+                                borderColor: '#fff',
+                                borderWidth: 3
+                            },
+                            label: {
+                                show: true,
+                                fontSize: 15,
+                                fontWeight: 'bold',
+                                color: '#fff'
+                            },
+                            z: 100
+                        };
+                    } else {
+                        return {
+                            ...n,
+                            symbolSize: 2,
+                            itemStyle: {
+                                ...n.itemStyle,
+                                opacity: 0.05
+                            },
+                            label: {
+                                show: false
+                            },
+                            z: 0
+                        };
+                    }
+                });
+
+                renderChart(displayNodes, []);
+
+                // 模拟点击该节点以显示详情
+                setTimeout(() => {
+                    myChart.dispatchAction({
+                        type: 'click',
+                        seriesIndex: 0,
+                        dataIndex: globalNodes.findIndex(n => n.id === nodeId)
+                    });
+                }, 300);
+            }
+        }
+
+        window.onresize = () => myChart.resize();
+        initGraph();
+
+    </script>
+</body>
+</html>
